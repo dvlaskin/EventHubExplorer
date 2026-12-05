@@ -1,0 +1,21 @@
+<div class="workspace-identity">
+    <h1>
+        <i class="bi @Icon" aria-hidden="true"></i>
+        @Title
+    </h1>
+    <p>
+        @Transport
+        @if (!string.IsNullOrWhiteSpace(Entity))
+        {
+            <span aria-hidden="true"> · </span>
+            @Entity
+        }
+    </p>
+</div>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Transport { get; set; }
+    [Parameter] public string? Entity { get; set; }
+}

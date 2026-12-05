@@ -16,7 +16,7 @@
         <div id="@editorId" class="properties-body">
             @if (Entries.Count > 0)
             {
-                <ul class="list-unstyled properties-list">
+                <ul class="list-unstyled properties-list" aria-label="Send properties">
                     @foreach (var key in Entries.Keys.ToList())
                     {
                         <li class="properties-row" @key="key">

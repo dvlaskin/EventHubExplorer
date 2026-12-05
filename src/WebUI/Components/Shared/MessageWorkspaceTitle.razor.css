@@ -1,0 +1,23 @@
+.workspace-identity {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.workspace-identity h1 {
+    margin: 0;
+    color: var(--color-dark);
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+.workspace-identity h1 .bi {
+    margin-inline-end: 0.3rem;
+    color: var(--color-primary);
+    font-size: 1.1rem;
+}
+
+.workspace-identity p {
+    margin: 0.15rem 0 0;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+}

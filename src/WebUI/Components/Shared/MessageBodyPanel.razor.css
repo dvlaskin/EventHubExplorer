@@ -1,94 +1,110 @@
-.label-section {
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--color-primary);
-}
-
-.message-body-input {
-    resize: none;
-    min-height: 200px;
-}
-
-.received-properties {
-    margin-top: 0.75rem;
+.message-body-panel {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--message-panel-gap);
     min-height: 0;
 }
 
-.received-properties-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0;
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--color-primary);
-    transition: color var(--transition);
+.payload-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: var(--message-panel-gap);
+    min-height: 0;
+    overflow: auto;
+    overflow-anchor: none;
 }
 
-.received-properties-toggle:hover {
-    color: var(--color-secondary);
+.payload-header h2 {
+    margin: 0;
+    color: var(--color-dark);
+    font-size: 1rem;
+    font-weight: 600;
 }
 
-.received-properties-toggle:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
+.payload-number {
+    margin-inline-start: 0.3rem;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.message-body-content,
+.payload-empty-state {
+    flex: 1 0 auto;
+    margin: 0;
+    padding: 0.75rem;
     border-radius: var(--radius-btn);
+    background-color: var(--bs-tertiary-bg);
+    font-size: 0.875rem;
 }
 
-.received-properties-toggle .bi {
-    font-size: 0.75rem;
+.message-body-content {
+    overflow: visible;
+    border: 1px solid var(--bs-border-color);
+    font-family: var(--bs-font-monospace);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.payload-empty-state {
+    display: grid;
+    place-items: center;
+    color: var(--color-muted);
+    text-align: center;
+}
+
+.received-properties {
+    flex: none;
+}
+
+.received-properties summary {
+    width: fit-content;
+    border-radius: var(--radius-btn);
+    color: var(--color-dark);
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 600;
 }
 
 .received-properties-count {
-    font-weight: 400;
-    text-transform: none;
-    letter-spacing: normal;
     color: var(--color-muted);
+    font-weight: 400;
 }
 
 .received-properties-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    max-height: 12rem;
-    overflow-y: auto;
-    margin: 0.35rem 0 0;
-    padding: 0.6rem 0.75rem;
-    border: 1px solid var(--glass-border);
+    margin: 0.4rem 0 0;
+    padding: 0.65rem;
+    border: 1px solid var(--bs-border-color);
     border-radius: var(--radius-btn);
-    background: rgba(255, 255, 255, 0.7);
     font-size: 0.82rem;
 }
 
 .received-properties-row {
     display: grid;
-    grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
-    gap: 0.75rem;
-    align-items: baseline;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 0.4rem 0.75rem;
+}
+
+.received-properties-row + .received-properties-row {
+    margin-top: 0.3rem;
+}
+
+.received-properties-row dt,
+.received-properties-row dd {
     margin: 0;
-    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
-.received-properties-key,
-.received-properties-value {
-    margin: 0;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+.received-properties-row dd {
+    font-family: var(--bs-font-monospace);
+    white-space: pre-wrap;
 }
 
-.received-properties-key {
-    font-weight: 600;
-}
-
-.received-properties-value {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+.payload-scroll:focus-visible,
+.received-properties summary:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
 }

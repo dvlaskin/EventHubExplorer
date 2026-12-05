@@ -1,27 +1,21 @@
 @using Domain.Enums
 
-<div class="row g-3 mb-3">
-    <div class="col-md-10 col-lg-9 layout-preset-toolbar">
-        <label id="@InputId" class="form-label label-section">@Label</label>
-        <div class="layout-preset-switch" role="group" aria-labelledby="@InputId">
-            @foreach (var preset in PresetOptions)
-            {
-                var isActive = Value == preset.Preset;
-                <button type="button"
-                        class="layout-preset-button @(isActive ? "layout-preset-button--active" : null)"
-                        title="@preset.Description"
-                        aria-label="@preset.Description"
-                        aria-pressed="@isActive"
-                        @onclick="() => HandlePresetChangedAsync(preset.Preset)">
-                    <img src="@preset.ImageSrc"
-                         alt=""
-                         class="layout-preset-preview"
-                         aria-hidden="true"
-                         loading="lazy" />
-                    <span class="layout-preset-caption">@preset.Caption</span>
-                </button>
-            }
-        </div>
+<div class="layout-preset-toolbar">
+    <span id="@InputId" class="layout-preset-label">@Label</span>
+    <div class="layout-preset-switch" role="group" aria-labelledby="@InputId">
+        @foreach (var preset in PresetOptions)
+        {
+            var isActive = Value == preset.Preset;
+            <button type="button"
+                    class="layout-preset-button @(isActive ? "layout-preset-button--active" : null)"
+                    title="@preset.Description"
+                    aria-label="@($"{preset.Caption} ({preset.Description})")"
+                    aria-pressed="@(isActive ? "true" : "false")"
+                    @onclick="() => HandlePresetChangedAsync(preset.Preset)">
+                <img src="@preset.ImageSrc" alt="" class="layout-preset-preview" />
+                <span>@preset.Caption</span>
+            </button>
+        }
     </div>
 </div>
 
@@ -51,7 +45,7 @@
     [Parameter] public MessagePageLayoutPreset Value { get; set; } = MessagePageLayoutPreset.TopSendReceiveBottomPayload;
     [Parameter] public EventCallback<MessagePageLayoutPreset> ValueChanged { get; set; }
     [Parameter] public EventCallback OnAfterChange { get; set; }
-    [Parameter] public string Label { get; set; } = "Blocks layout";
+    [Parameter] public string Label { get; set; } = "Layout";
     [Parameter] public string InputId { get; set; } = $"message-layout-preset-{Guid.NewGuid():N}";
 
     private async Task HandlePresetChangedAsync(MessagePageLayoutPreset preset)

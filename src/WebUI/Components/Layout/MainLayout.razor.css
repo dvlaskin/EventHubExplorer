@@ -4,6 +4,10 @@
     flex-direction: column;
 }
 
+.page:has(.message-workspace) {
+    height: 100dvh;
+}
+
 main {
     flex: 1;
     display: flex;
@@ -39,6 +43,10 @@ main {
     border-bottom: none;
 }
 
+.main-content:has(.message-workspace) .app-shell-row {
+    display: none;
+}
+
 .top-row ::deep a,
 .top-row ::deep .btn-link {
     white-space: nowrap;
@@ -64,6 +72,16 @@ main {
 }
 
 @media (max-width: 640.98px) {
+    .content:has(.message-workspace) {
+        padding-inline: 0.75rem !important;
+        padding-block: 0.75rem;
+    }
+
+    .page:has(.message-workspace) .sidebar {
+        max-height: 45dvh;
+        overflow: auto;
+    }
+
     .top-row {
         justify-content: space-between;
         z-index: 1000;
@@ -83,9 +101,13 @@ main {
 
     .sidebar {
         width: 250px;
-        height: 100vh;
+        height: 100dvh;
         position: sticky;
         top: 0;
+    }
+
+    .page:has(.message-workspace) .sidebar {
+        flex-shrink: 0;
     }
 
     .top-row {
@@ -105,6 +127,12 @@ main {
     article {
         padding-left: 2rem !important;
         padding-right: 1.5rem !important;
+    }
+}
+
+@media (min-width: 641px) and (max-width: 991.98px) {
+    .content:has(.message-workspace) {
+        padding-inline: 1rem !important;
     }
 }
 
