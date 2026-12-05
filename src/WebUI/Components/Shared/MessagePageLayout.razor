@@ -1,20 +1,31 @@
 @using Domain.Enums
 
-<div class="message-layout @LayoutPresetClass">
-    <div class="area-send">
-        @SendArea
-    </div>
-    <div class="area-receive">
-        @ReceiveArea
-    </div>
-    <div class="area-payload">
-        @BodyArea
+<div class="message-workspace">
+    @if (HeaderArea is not null)
+    {
+        <header class="workspace-header">
+            @HeaderArea
+        </header>
+    }
+
+    <div class="message-layout @LayoutPresetClass">
+        <div class="area-send">
+            @SendArea
+        </div>
+        <div class="area-receive">
+            @ReceiveArea
+        </div>
+        <div class="area-payload">
+            @BodyArea
+        </div>
     </div>
 </div>
 
 @code {
     [Parameter] public MessagePageLayoutPreset LayoutPreset { get; set; } = MessagePageLayoutPreset.TopSendReceiveBottomPayload;
 
+    /// <summary>The connection heading and its layout controls.</summary>
+    [Parameter] public RenderFragment? HeaderArea { get; set; }
     [Parameter, EditorRequired] public RenderFragment SendArea { get; set; } = default!;
     [Parameter, EditorRequired] public RenderFragment ReceiveArea { get; set; } = default!;
     [Parameter, EditorRequired] public RenderFragment BodyArea { get; set; } = default!;

@@ -65,7 +65,7 @@ public sealed class StorageQueueConsumerProvider : IMessageConsumerProvider
                     var msgData = new IncomingMessage
                     {
                         Message = CompressingEncoding.DecodeMessage(message.Body, config),
-                        EnqueuedTime = message.InsertedOn ?? DateTimeOffset.UtcNow
+                        EnqueuedTime = message.InsertedOn
                     };
 
                     if (runMessageProcessing is not null)

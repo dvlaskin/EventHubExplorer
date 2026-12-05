@@ -1,47 +1,132 @@
-<div class="message-receive-panel d-flex flex-column h-100">
-    <div class="mb-3 flex-grow-1 d-flex flex-column min-height-0">
-        <label class="form-label label-section">@ReceiveLabel</label>
-        @if (!HasMessages || MessageList is null)
-        {
-            <div class="receive-empty-state" role="status" aria-live="polite">
-                No messages received yet.
-            </div>
-        }
-        else
-        {
-            @MessageList
-        }
+@using Domain.Enums
+@using Domain.Models
+@inject IJSRuntime JsRuntime
+
+<div class="message-receive-panel">
+    <div class="receive-header">
+        <div>
+            <h2>@ReceiveLabel</h2>
+            @if (!string.IsNullOrWhiteSpace(ReceiveTarget))
+            {
+                <p class="receive-target">From @ReceiveTarget</p>
+            }
+        </div>
+        <div class="receive-actions">
+            <button class="btn @(IsProcessing ? "btn-outline-primary" : "btn-primary") btn-sm receive-toggle"
+                    type="button" disabled="@IsStopping" @onclick="@(IsProcessing ? OnStopReceive : OnStartReceive)">
+                @(IsProcessing ? "Stop receiving" : "Start receiving")
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" type="button"
+                    disabled="@(Latest is null || IsProcessing || IsStopping)" @onclick="OnClearMessages">
+                Clear list
+            </button>
+        </div>
     </div>
 
-    <div class="mt-auto">
-        <p class="receive-status" role="status" aria-live="polite">
-            @(IsProcessing ? "Receiving messages..." : HasMessages ? "Messages loaded." : "Receiver is idle.")
-        </p>
+    <p class="receive-status" role="status">@Status</p>
 
-        @if (IsProcessing)
-        {
-            <button class="btn btn-primary w-100" type="button" @onclick="OnStopReceive">Stop Receive</button>
-        }
-        else
-        {
-            <div class="d-flex gap-2">
-                <button class="btn btn-primary flex-grow-1" type="button" @onclick="OnStartReceive">Start Receive</button>
-                @if (HasMessages)
-                {
-                    <button class="btn btn-outline-secondary" type="button" @onclick="OnClearMessages">Clear</button>
-                }
-            </div>
-        }
-    </div>
+    @if (Latest is null)
+    {
+        <div class="receive-empty-state">
+            @(IsProcessing ? "Incoming messages will appear here." : "Start receiving to see incoming messages.")
+        </div>
+    }
+    else
+    {
+        <ul class="received-message-list list-unstyled" aria-label="@ReceiveLabel" @ref="listElement">
+            @foreach (var entry in Messages)
+            {
+                var isDisplayed = ReferenceEquals(entry, Displayed);
+                var transportDetails = GetTransportDetails(entry.Message);
+                <li class="received-message-row @(isDisplayed ? "is-displayed" : null)" @key="entry.Number">
+                    <button class="received-message-button" type="button"
+                            aria-current="@(isDisplayed ? "true" : null)"
+                            @onclick="() => OnSelect.InvokeAsync(entry)">
+                        <span class="received-message-preview">@GetPreview(entry.Message.Message)</span>
+                        <span class="received-message-meta">
+                            <span>#@entry.Number</span>
+                            @if (entry.Message.EnqueuedTime is { } time)
+                            {
+                                <time datetime="@time.ToString("O")" title="@time.ToString("yyyy-MM-dd HH:mm:ss.fff zzz")">
+                                    @time.ToString("HH:mm:ss.fff")
+                                </time>
+                            }
+                            @if (transportDetails is not null)
+                            {
+                                <span class="received-message-transport" title="@transportDetails">@transportDetails</span>
+                            }
+                        </span>
+                    </button>
+                    <MessagePropertiesBadge Properties="@entry.Message.Properties" OnSelect="() => OnSelect.InvokeAsync(entry)" />
+                </li>
+            }
+        </ul>
+    }
 </div>
 
 @code {
-    [Parameter] public bool IsProcessing { get; set; }
-    [Parameter] public bool HasMessages { get; set; }
-    [Parameter] public string ReceiveLabel { get; set; } = "Received Messages";
-    [Parameter] public RenderFragment? MessageList { get; set; }
+    private const int MaxPreviewLength = 160;
+    private ElementReference listElement;
+    private ReceivedMessageEntry? lastScrolled;
 
+    [Parameter] public bool IsProcessing { get; set; }
+    [Parameter] public bool IsStopping { get; set; }
+    [Parameter] public bool IsWaiting { get; set; }
+    [Parameter] public string ReceiveLabel { get; set; } = "Received messages";
+    [Parameter] public string? ReceiveTarget { get; set; }
+    [Parameter] public MessageBusType BusType { get; set; }
+    [Parameter] public IEnumerable<ReceivedMessageEntry> Messages { get; set; } = [];
+    [Parameter] public ReceivedMessageEntry? Latest { get; set; }
+    [Parameter] public ReceivedMessageEntry? Displayed { get; set; }
+    [Parameter] public EventCallback<ReceivedMessageEntry> OnSelect { get; set; }
     [Parameter] public EventCallback OnStartReceive { get; set; }
     [Parameter] public EventCallback OnStopReceive { get; set; }
     [Parameter] public EventCallback OnClearMessages { get; set; }
+
+    private string Status => (IsStopping, IsProcessing, IsWaiting, Latest is not null) switch
+    {
+        (true, _, _, _) => "Stopping…",
+        (_, true, true, _) => "Waiting for a message…",
+        (_, true, _, _) => "Receiving",
+        (_, _, true, _) => "Stopped",
+        (_, _, _, true) => "Stopped",
+        _ => "Ready"
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Latest is null || ReferenceEquals(lastScrolled, Latest))
+            return;
+
+        lastScrolled = Latest;
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("scrollToBottom", listElement);
+        }
+        catch (JSDisconnectedException)
+        {
+            lastScrolled = null;
+        }
+    }
+
+    private string? GetTransportDetails(IncomingMessage message) => BusType switch
+    {
+        MessageBusType.EventHub => $"Partition {message.PartitionId} · Sequence {message.SequenceNumber}",
+        MessageBusType.ServiceBus => $"Sequence {message.SequenceNumber}",
+        MessageBusType.RabbitMq when !string.IsNullOrEmpty(message.PartitionId) => $"Routing key {message.PartitionId}",
+        _ => null
+    };
+
+    private static string GetPreview(string? body)
+    {
+        var text = body.AsSpan().TrimStart();
+        if (text.IsEmpty)
+            return "(empty payload)";
+
+        if (text.Length <= MaxPreviewLength)
+            return text.ToString().ReplaceLineEndings(" ");
+
+        var length = char.IsHighSurrogate(text[MaxPreviewLength - 1]) ? MaxPreviewLength - 1 : MaxPreviewLength;
+        return text[..length].ToString().ReplaceLineEndings(" ") + "…";
+    }
 }

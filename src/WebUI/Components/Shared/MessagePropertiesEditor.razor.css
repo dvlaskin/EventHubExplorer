@@ -49,6 +49,8 @@
     flex-direction: column;
     gap: 0.35rem;
     margin-bottom: 0.5rem;
+    max-height: min(8rem, 25dvh);
+    overflow: auto;
 }
 
 /* Единая сетка 50/50 для существующих и новой строк: ключ | значение | кнопка. */

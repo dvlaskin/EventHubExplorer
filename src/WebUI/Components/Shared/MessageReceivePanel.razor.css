@@ -1,105 +1,128 @@
 .message-receive-panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--message-panel-gap);
     min-height: 0;
+    overflow: auto;
 }
 
-/* Fallback for Bootstrap missing utility - ensures flex child can shrink below content size */
-.message-receive-panel .min-height-0 {
-    min-height: 0;
+.receive-header,
+.receive-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.65rem;
 }
 
-.label-section {
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--color-primary);
+.receive-header {
+    flex: none;
+    justify-content: space-between;
+    min-height: 2rem;
+}
+
+.receive-header h2 {
+    margin: 0;
+    color: var(--color-dark);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.receive-toggle {
+    min-width: 7rem;
+}
+
+.receive-target,
+.receive-status {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+}
+
+.receive-target {
+    overflow-wrap: anywhere;
 }
 
 .receive-empty-state {
-    flex: 1 1 auto;
-    min-height: 150px;
-    height: auto;
-    border: 1px solid var(--glass-border);
+    display: grid;
+    flex: 1;
+    place-items: center;
+    min-height: 3rem;
+    padding: 0.5rem;
     border-radius: var(--radius-btn);
-    background: rgba(255, 255, 255, 0.7);
+    background-color: var(--bs-tertiary-bg);
     color: var(--color-muted);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
+    font-size: 0.875rem;
     text-align: center;
 }
 
-.receive-status {
-    margin: 0 0 0.5rem;
-    font-size: 0.85rem;
-    color: var(--color-muted);
-}
-
-::deep .scrollable-list {
+.received-message-list {
     flex: 1 1 0;
-    min-height: 150px;
-    height: 0;
-    max-height: 100%;
-    margin-bottom: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    display: block;
-    padding-left: 0;
+    min-height: 3rem;
+    margin: 0;
+    overflow: auto;
+    border: 1px solid var(--bs-border-color);
     border-radius: var(--radius-btn);
-    border: 1px solid var(--glass-border);
 }
 
-::deep .list-group-item {
-    font-size: small;
+.received-message-row {
     display: flex;
     align-items: center;
-    height: 2rem;
-    min-height: 2rem;
-    flex: 0 0 2rem;
-    padding: 0 0.5rem 0 0.75rem;
-    overflow: visible;
-    position: relative;
-    transition:
-        background var(--transition),
-        color var(--transition);
+    gap: 0.35rem;
+    padding: 0 0.5rem;
+    border-inline-start: 3px solid transparent;
 }
 
-::deep .list-group-item:hover {
-    background-color: rgba(102, 16, 242, 0.1);
-    color: var(--color-primary);
+.received-message-row + .received-message-row {
+    border-top: 1px solid var(--bs-border-color);
 }
 
-/* Row keeps text ellipsis on the button, badge stays pinned right. */
-::deep .message-row {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    width: 100%;
-    height: 100%;
+.received-message-row.is-displayed {
+    border-inline-start-color: var(--color-primary);
+    background-color: var(--bs-primary-bg-subtle);
+}
+
+.received-message-row:hover:not(.is-displayed) {
+    background-color: var(--bs-tertiary-bg);
+}
+
+.received-message-button {
+    display: grid;
+    flex: 1;
     min-width: 0;
-}
-
-::deep .message-list-item-button {
-    display: block;
-    height: 100%;
+    gap: 0.12rem;
+    padding: 0.4rem 0.25rem;
     border: none;
     background: transparent;
     color: inherit;
-    text-align: left;
-    padding: 0;
-    font: inherit;
-    white-space: nowrap;
+    text-align: start;
+}
+
+.received-message-preview,
+.received-message-transport {
+    min-width: 0;
     overflow: hidden;
+    white-space: nowrap;
     text-overflow: ellipsis;
 }
 
-::deep .message-text {
-    flex: 1 1 auto;
-    min-width: 0;
+.received-message-preview {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.82rem;
 }
 
-::deep .message-list-item-button:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
+.received-message-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.55rem;
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
 }
+
+.received-message-button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+    border-radius: var(--radius-btn);
+}
+

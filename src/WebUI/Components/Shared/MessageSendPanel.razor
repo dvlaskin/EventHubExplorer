@@ -1,86 +1,184 @@
+@using System.Globalization
 @using Domain.Models
-<div class="message-send-panel d-flex flex-column @(StretchMessageInput ? "layout-stretched" : string.Empty)">
-    <div class="mb-3 message-input-section">
-        <label for="@messageInputId" class="form-label label-section">@SendLabel</label>
-        <div class="position-relative message-input-wrapper">
-            <textarea class="form-control message-input"
+
+<section class="message-send-panel" aria-labelledby="@headingId">
+    <header class="send-panel-header">
+        <div class="send-panel-heading">
+            <h2 id="@headingId"><label for="@messageInputId">@SendLabel</label></h2>
+            @if (!string.IsNullOrWhiteSpace(SendTarget))
+            {
+                <p class="send-target">@SendTarget</p>
+            }
+        </div>
+
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary history-button"
+                disabled="@IsSending"
+                aria-expanded="@(ShowHistory ? "true" : "false")"
+                aria-controls="@historyDropdownId"
+                @onclick="ToggleHistoryAsync">
+            <i class="bi bi-clock-history" aria-hidden="true"></i>
+            History
+        </button>
+    </header>
+
+    <div id="@historyDropdownId" class="message-history-dropdown" hidden="@(!ShowHistory)"
+         role="region" aria-label="Sent message history" tabindex="0">
+        @if (ShowHistory && MessagesHistory.Count > 0)
+        {
+            <ul class="list-unstyled mb-0">
+                @foreach (var record in MessagesHistory)
+                {
+                    <li @key="record.Id" class="message-history-item">
+                        <button type="button"
+                                class="history-message"
+                                disabled="@IsSending"
+                                @onclick="() => OnSelectMessage.InvokeAsync(record.Id)">
+                            @TrimHistoryMessage(record)
+                        </button>
+                        <button type="button"
+                                class="btn btn-link btn-sm delete-button"
+                                disabled="@IsSending"
+                                aria-label="Remove message from history"
+                                @onclick="() => OnRemoveFromHistory.InvokeAsync(record.Id)">
+                            <i class="bi bi-trash" aria-hidden="true"></i>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+        else if (ShowHistory)
+        {
+            <p class="history-empty">No sent messages yet.</p>
+        }
+    </div>
+
+    <div class="message-send-content" hidden="@ShowHistory">
+        <div class="message-input-section">
+            <textarea class="form-control message-input @(bodyError is null ? null : "is-invalid")"
                       id="@messageInputId"
                       rows="6"
+                      readonly="@IsSending"
+                      aria-invalid="@(bodyError is null ? "false" : "true")"
+                      aria-describedby="@(bodyError is null ? null : bodyErrorId)"
+                      spellcheck="false"
                       @bind:get="MessageToSend"
                       @bind:set="SetMessageToSendAsync"></textarea>
+            @if (bodyError is not null)
+            {
+                <p id="@bodyErrorId" class="invalid-feedback d-block mb-0" role="alert">@bodyError</p>
+            }
+        </div>
 
-            <button type="button"
-                    class="btn position-absolute top-0 end-0 m-2 p-1 history-icon"
-                    aria-label="Toggle message history"
-                    aria-expanded="@ShowHistory"
-                    aria-controls="@historyDropdownId"
-                    @onclick="ToggleHistoryAsync">
-                <i class="bi bi-clock-history" aria-hidden="true"></i>
+        @if (PropertiesArea is not null)
+        {
+            <fieldset class="message-send-properties" disabled="@IsSending">
+                @PropertiesArea
+            </fieldset>
+        }
+    </div>
+
+    <div class="message-send-footer">
+        <div class="message-send-controls">
+            <button class="btn btn-primary send-button" type="button" disabled="@IsSending" @onclick="HandleSendAsync">
+                Send
             </button>
 
-            @if (ShowHistory && MessagesHistory.Any())
-            {
-                <div id="@historyDropdownId" class="message-history-dropdown">
-                    <ul class="list-group list-unstyled mb-0">
-                        @foreach (var record in MessagesHistory)
-                        {
-                            <li @key="record.Id" class="list-group-item d-flex align-items-center">
-                                <button type="button"
-                                        class="flex-grow-1 message-text"
-                                        @onclick="() => OnSelectMessage.InvokeAsync(record.Id)">
-                                    @TrimHistoryMessage(record)
-                                </button>
-                                <button type="button"
-                                        class="btn btn-link btn-sm text-danger p-0 ms-2 delete-button"
-                                        aria-label="Remove message from history"
-                                        @onclick="() => OnRemoveFromHistory.InvokeAsync(record.Id)"
-                                        @onclick:stopPropagation>
-                                    <i class="bi bi-trash" aria-hidden="true"></i>
-                                </button>
-                            </li>
-                        }
-                    </ul>
+            <div>
+                <div class="message-send-field">
+                    <label for="@messageCountInputId" class="label-inline">Quantity</label>
+                    <input class="form-control form-control-sm message-number-input @(HasCountError ? "is-invalid" : null)"
+                           type="number"
+                           id="@messageCountInputId"
+                           min="1"
+                           max="@int.MaxValue"
+                           step="1"
+                           disabled="@IsSending"
+                           value="@NumberToSend"
+                           aria-invalid="@(HasCountError ? "true" : "false")"
+                           aria-describedby="@(HasCountError ? countErrorId : null)"
+                           @onchange="SetNumberToSendAsync" />
                 </div>
+                @if (HasCountError)
+                {
+                    <p id="@countErrorId" class="invalid-feedback d-block mb-0" role="alert">
+                        Enter a whole quantity from 1 to 2,147,483,647.
+                    </p>
+                }
+            </div>
+
+            <div>
+                <div class="message-send-field">
+                    <label for="@messageDelayInputId" class="label-inline">Batch delay</label>
+                    <input class="form-control form-control-sm message-delay-input @(HasDelayError ? "is-invalid" : null)"
+                           type="number"
+                           id="@messageDelayInputId"
+                           min="0"
+                           max="@MaximumDelay"
+                           step="1"
+                           disabled="@(IsSending || !IsBatch)"
+                           value="@Delay"
+                           aria-invalid="@(HasDelayError ? "true" : "false")"
+                           aria-describedby="@(HasDelayError ? delayErrorId : null)"
+                           @onchange="SetDelayAsync" />
+                    <select class="form-select form-select-sm message-delay-unit"
+                            disabled="@(IsSending || !IsBatch)"
+                            aria-label="Batch delay unit"
+                            @bind:get="DelayTimeUnit"
+                            @bind:set="SetDelayTimeUnitAsync">
+                        <option value="@Domain.Enums.DelayTimeUnit.Second">sec</option>
+                        <option value="@Domain.Enums.DelayTimeUnit.Millisecond">ms</option>
+                    </select>
+                </div>
+                @if (HasDelayError)
+                {
+                    <p id="@delayErrorId" class="invalid-feedback d-block mb-0" role="alert">
+                        Enter a whole delay from 0 to @MaximumDelay.ToString("N0", CultureInfo.InvariantCulture) @DelayTimeUnit.
+                    </p>
+                }
+            </div>
+        </div>
+
+        <div class="send-feedback">
+            @if (IsSending)
+            {
+                <p class="send-status" role="status">Sending…</p>
+            }
+            else if (!HasValidationErrors && SendError is not null)
+            {
+                <p class="send-error" role="alert">@SendError</p>
+            }
+            else if (!HasValidationErrors && SendStatus is not null)
+            {
+                <p class="send-status" role="status">@SendStatus</p>
             }
         </div>
     </div>
-
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 message-send-controls">
-        <button class="btn btn-primary" type="button" @onclick="OnSend">Send</button>
-
-        <div class="d-flex align-items-center gap-2">
-            <label for="@messageCountInputId" class="form-label mb-0 label-inline">Number of messages</label>
-            <input class="form-control form-control-sm message-number-input"
-                   type="number"
-                   id="@messageCountInputId"
-                   min="1"
-                   @bind:get="NumberToSend"
-                   @bind:set="SetNumberToSendAsync" />
-        </div>
-
-        <div class="d-flex align-items-center gap-2">
-            <label for="@messageDelayInputId" class="form-label mb-0 label-inline">Delay</label>
-            <input class="form-control form-control-sm message-delay-input"
-                   type="number"
-                   id="@messageDelayInputId"
-                   min="0"
-                   @bind:get="Delay"
-                   @bind:set="SetDelayAsync" />
-            <select class="form-select form-select-sm message-delay-unit"
-                    @bind:get="DelayTimeUnit"
-                    @bind:set="SetDelayTimeUnitAsync">
-                <option value="@Domain.Enums.DelayTimeUnit.Second">@Domain.Enums.DelayTimeUnit.Second</option>
-                <option value="@Domain.Enums.DelayTimeUnit.Millisecond">@Domain.Enums.DelayTimeUnit.Millisecond</option>
-            </select>
-        </div>
-    </div>
-</div>
+</section>
 
 @code {
+    // The producers use Task.Delay(TimeSpan), which accepts up to 4,294,967,294 milliseconds.
+    private const int MaximumDelaySeconds = 4_294_967;
+
+    private readonly string headingId = $"message-send-heading-{Guid.NewGuid():N}";
     private readonly string messageInputId = $"message-input-{Guid.NewGuid():N}";
     private readonly string messageCountInputId = $"message-count-{Guid.NewGuid():N}";
     private readonly string messageDelayInputId = $"message-delay-{Guid.NewGuid():N}";
     private readonly string historyDropdownId = $"message-history-{Guid.NewGuid():N}";
+    private readonly string bodyErrorId = $"message-body-error-{Guid.NewGuid():N}";
+    private readonly string countErrorId = $"message-count-error-{Guid.NewGuid():N}";
+    private readonly string delayErrorId = $"message-delay-error-{Guid.NewGuid():N}";
+
+    private string? bodyError;
+    private bool hasInvalidCountInput;
+    private bool hasInvalidDelayInput;
+    private bool IsBatch => NumberToSend > 1;
+    private int MaximumDelay => DelayTimeUnit == global::Domain.Enums.DelayTimeUnit.Millisecond
+        ? int.MaxValue
+        : MaximumDelaySeconds;
+    private bool HasDelayError => IsBatch && (hasInvalidDelayInput || Delay < 0 || Delay > MaximumDelay);
+    private bool HasCountError => hasInvalidCountInput || NumberToSend == 0 || NumberToSend > int.MaxValue;
+    private bool HasValidationErrors => bodyError is not null || HasCountError || HasDelayError;
 
     [Parameter] public string? MessageToSend { get; set; }
     [Parameter] public EventCallback<string?> MessageToSendChanged { get; set; }
@@ -100,15 +198,53 @@
     [Parameter] public EventCallback<string> DelayTimeUnitChanged { get; set; }
 
     [Parameter] public string SendLabel { get; set; } = "Send Message";
-    [Parameter] public bool StretchMessageInput { get; set; }
+
+    /// <summary>The destination when it differs from the receiver's source.</summary>
+    [Parameter] public string? SendTarget { get; set; }
+
+    /// <summary>Indicates that the caller is processing a send request.</summary>
+    [Parameter] public bool IsSending { get; set; }
+
+    /// <summary>The latest send error reported by the caller.</summary>
+    [Parameter] public string? SendError { get; set; }
+
+    /// <summary>The latest successful send status reported by the caller.</summary>
+    [Parameter] public string? SendStatus { get; set; }
+
+    /// <summary>The supported transport's message properties editor.</summary>
+    [Parameter] public RenderFragment? PropertiesArea { get; set; }
 
     [Parameter] public EventCallback OnSend { get; set; }
     [Parameter] public EventCallback OnToggleHistory { get; set; }
     [Parameter] public EventCallback<Guid> OnSelectMessage { get; set; }
     [Parameter] public EventCallback<Guid> OnRemoveFromHistory { get; set; }
 
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(MessageToSend))
+            bodyError = null;
+    }
+
+    private async Task HandleSendAsync()
+    {
+        if (IsSending)
+            return;
+
+        if (ShowHistory)
+            await ToggleHistoryAsync();
+
+        bodyError = string.IsNullOrWhiteSpace(MessageToSend) ? "Enter a message to send." : null;
+        if (HasValidationErrors)
+            return;
+
+        await OnSend.InvokeAsync();
+    }
+
     private Task SetMessageToSendAsync(string? value)
     {
+        if (!string.IsNullOrWhiteSpace(value))
+            bodyError = null;
+
         if (MessageToSend == value)
             return Task.CompletedTask;
 
@@ -116,18 +252,21 @@
         return MessageToSendChanged.InvokeAsync(value);
     }
 
-    private Task SetNumberToSendAsync(uint value)
+    private Task SetNumberToSendAsync(ChangeEventArgs args)
     {
-        if (NumberToSend == value)
+        hasInvalidCountInput = !int.TryParse(args.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            || value == 0;
+        if (hasInvalidCountInput || NumberToSend == (uint)value)
             return Task.CompletedTask;
 
-        NumberToSend = value;
-        return NumberToSendChanged.InvokeAsync(value);
+        NumberToSend = (uint)value;
+        return NumberToSendChanged.InvokeAsync(NumberToSend);
     }
 
-    private Task SetDelayAsync(int value)
+    private Task SetDelayAsync(ChangeEventArgs args)
     {
-        if (Delay == value)
+        hasInvalidDelayInput = !int.TryParse(args.Value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var value);
+        if (hasInvalidDelayInput || Delay == value)
             return Task.CompletedTask;
 
         Delay = value;
@@ -151,11 +290,17 @@
         return ShowHistoryChanged.InvokeAsync(!ShowHistory);
     }
 
-    private static string TrimHistoryMessage(MessageHistoryRecord? record)
+    private static string TrimHistoryMessage(MessageHistoryRecord record)
     {
-        if (string.IsNullOrEmpty(record?.Body))
+        const int PreviewLength = 100;
+
+        if (string.IsNullOrWhiteSpace(record.Body))
             return "(empty)";
 
-        return record.Body.Length > 50 ? $"{record.Body[..45]}..." : record.Body;
+        if (record.Body.Length <= PreviewLength)
+            return record.Body;
+
+        var length = char.IsHighSurrogate(record.Body[PreviewLength - 1]) ? PreviewLength - 1 : PreviewLength;
+        return $"{record.Body[..length]}…";
     }
 }

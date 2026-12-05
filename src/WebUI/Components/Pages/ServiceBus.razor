@@ -2,87 +2,67 @@
 @using Application.Utils
 @using Domain.Configs
 @using Domain.Enums
-@using Domain.Helpers
 @using Domain.Interfaces.Factories
 @using Domain.Interfaces.Providers
 @using Domain.Interfaces.Services
 @using Domain.Models
 @using Microsoft.Extensions.Options
 @rendermode InteractiveServer
-@inject IJSRuntime JsRuntime
 @inject IFileStorageProvider<AppConfiguration> ConfigurationProvider
 @implements IAsyncDisposable
 
 <PageTitle>ServiceBus - @title</PageTitle>
 
-<h3 class="page-title"><i class="bi bi-send-fill"></i> @title</h3>
-@if (config is not null)
-{
-    var entityDescription = $"{config.EntityType}: {config.EntityName}";
-    if (config.EntityType == ServiceBusEntityType.Topic && !string.IsNullOrEmpty(config.SubscriptionName))
-    {
-        entityDescription += $" (Subscription: {config.SubscriptionName})";
-    }
-
-    <div class="servicebus-entity text-muted" title="@entityDescription">@entityDescription</div>
-}
-
-<MessageLayoutPresetSelector InputId="servicebus-layout-preset"
-                             @bind-Value="currentLayoutPreset"
-                             OnAfterChange="SaveLayoutPreferenceAsync" />
-
 <MessagePageLayout LayoutPreset="@currentLayoutPreset">
+    <HeaderArea>
+        <MessageWorkspaceTitle Title="@title" Icon="bi-send-fill" Transport="Service Bus" Entity="@EntityDescription" />
+        <MessageLayoutPresetSelector InputId="servicebus-layout-preset"
+                                     @bind-Value="currentLayoutPreset"
+                                     OnAfterChange="SaveLayoutPreferenceAsync" />
+    </HeaderArea>
     <SendArea>
         <MessageSendPanel MessageToSend="@messageToSend"
                           MessageToSendChanged="@(value => messageToSend = value)"
                           MessagesHistory="@messagesHistoryList"
                           ShowHistory="@showMessageHistory"
                           ShowHistoryChanged="@(value => showMessageHistory = value)"
-                          StretchMessageInput="@(currentLayoutPreset == MessagePageLayoutPreset.LeftSendRightReceiveBottomPayload)"
                           NumberToSend="@numberMessagesToSend"
                           NumberToSendChanged="@(value => numberMessagesToSend = value)"
                           Delay="@delayToSend"
                           DelayChanged="@(value => delayToSend = value)"
                           DelayTimeUnit="@delayTimeUnit"
                           DelayTimeUnitChanged="@(value => delayTimeUnit = value)"
-                          SendLabel="Send Message"
+                          SendLabel="Send message"
+                          IsSending="@isSending"
+                          SendError="@sendError"
+                          SendStatus="@sendStatus"
+                          SendTarget="@SendTarget"
                           OnSend="SendMessage"
                           OnToggleHistory="ToggleMessageHistory"
                           OnSelectMessage="SelectMessage"
-                          OnRemoveFromHistory="RemoveFromHistory" />
-        <MessagePropertiesEditor @bind-Value="messageProperties" />
-        <div class="form-text">Properties are saved on Send.</div>
+                          OnRemoveFromHistory="RemoveFromHistory">
+            <PropertiesArea>
+                <MessagePropertiesEditor @bind-Value="messageProperties" />
+            </PropertiesArea>
+        </MessageSendPanel>
     </SendArea>
     <ReceiveArea>
         <MessageReceivePanel IsProcessing="@isProcessing"
-                             HasMessages="@(receivedMessages.Count > 0)"
-                             ReceiveLabel="Received Messages"
+                             IsStopping="@isStopping"
+                             IsWaiting="@isWaitingForMessage"
+                             BusType="@MessageBusType.ServiceBus"
+                             ReceiveLabel="Received messages"
+                             ReceiveTarget="@ReceiveTarget"
+                             Messages="@receivedMessages.Messages"
+                             Latest="@receivedMessages.Latest"
+                             Displayed="@receivedMessages.Displayed"
+                             OnSelect="receivedMessages.Display"
                              OnStartReceive="StartReceiveMessages"
                              OnStopReceive="StopReceiveMessages"
-                             OnClearMessages="ClearMessages">
-            <MessageList>
-                <ul id="events-list" class="list-group scrollable-list" @ref="listElement">
-                    @foreach (var message in receivedMessages.Index())
-                    {
-                        var activeClass = selectedIndex.HasValue && selectedIndex.Value == message.Index ? " active" : "";
-                        var messageString = message.Item.Message?.Length > 20
-                            ? message.Item.Message[..20] + "..."
-                            : message.Item.Message;
-                        <li class=@($"list-group-item{ activeClass }")>
-                            <div class="message-row">
-                                <button type="button" class="message-list-item-button message-text" @onclick="() => OnMessageSelected(message.Index)">
-                                    @($"{receivedMessages.GetVirtualIndex(message.Index) + 1} -> sn {message.Item.SequenceNumber}, enqueued {message.Item.EnqueuedTime.ToString("yyyyMMdd HH:mm:ss")}, message: {messageString}")
-                                </button>
-                                <MessagePropertiesBadge Properties="@message.Item.Properties" OnSelect="() => OnMessageSelected(message.Index)" />
-                            </div>
-                        </li>
-                    }
-                </ul>
-            </MessageList>
-        </MessageReceivePanel>
+                             OnClearMessages="receivedMessages.Clear" />
     </ReceiveArea>
     <BodyArea>
-        <MessageBodyPanel Content="@receivedMessage" Properties="@selectedProperties" />
+        <MessageBodyPanel Entry="@receivedMessages.Displayed" />
     </BodyArea>
 </MessagePageLayout>
 
@@ -99,7 +79,6 @@
     
     [Parameter] public Guid Id { get; set; }
     
-    private ElementReference listElement;
     private ToastNotification? toast;
     private IMessageProducerService? messageProducer;
     private IMessageConsumerService? messageConsumer;
@@ -114,15 +93,21 @@
     private bool showMessageHistory;
     private Guid? selectedMessageId;
     private const byte MAX_HISTORY_MESSAGES = 10;
-    private string? receivedMessage;
-    private IReadOnlyDictionary<string, object>? selectedProperties;
     private bool isProcessing;
-    private int? selectedIndex;
+    private bool isStopping;
+    private bool isWaitingForMessage;
+    private bool isSending;
+    private string? sendError;
+    private string? sendStatus;
     private MessagePageLayoutPreset currentLayoutPreset;
     private readonly List<MessageHistoryRecord> messagesHistoryList = [];
-    private readonly CircularBuffer<IncomingMessage> receivedMessages = new(50);
+    private readonly ReceivedMessageStream receivedMessages = new();
     private readonly ResettableCts receiverCts = new();
     private readonly ResettableCts delayedSenderCts = new();
+
+    private string? EntityDescription => config is null ? null : $"{config.EntityType} {config.EntityName}";
+    private string? SendTarget => config is { EntityType: ServiceBusEntityType.Topic } ? $"To topic {config.EntityName}" : null;
+    private string? ReceiveTarget => config is { EntityType: ServiceBusEntityType.Topic, SubscriptionName.Length: > 0 } ? $"subscription {config.SubscriptionName}" : null;
 
     protected override void OnInitialized()
     {
@@ -175,44 +160,51 @@
     
     private async Task SendMessage()
     {
+        if (isSending || string.IsNullOrWhiteSpace(messageToSend) || numberMessagesToSend == 0 || delayToSend < 0)
+            return;
+
+        sendError = null;
+        sendStatus = null;
         InitializeMessageProducer();
 
         if (messageProducer is null)
         {
-            Logger?.LogWarning("Message Producer is null, cannot send message");
+            sendError = "Could not create the sender. Check the connection configuration.";
             return;
         }
-        
+
+        isSending = true;
+        var count = numberMessagesToSend;
+
         try
         {
             var delayTimeSpan = delayTimeUnit == DelayTimeUnit.Millisecond
-                ? TimeSpan.FromMilliseconds(delayToSend) 
+                ? TimeSpan.FromMilliseconds(delayToSend)
                 : TimeSpan.FromSeconds(delayToSend);
-            
-            IReadOnlyDictionary<string, object>? props = messageProperties.Count == 0
-                ? null
-                : messageProperties.ToDictionary(kv => kv.Key, kv => (object)kv.Value);
 
-            await messageProducer
-                .SendMessagesAsync(
-                    messageToSend, 
-                    numberMessagesToSend, 
-                    delayTimeSpan,
-                    props,
-                    delayedSenderCts.Token
-                ); 
-            
-            await PersistHistoryAfterSendAsync().ConfigureAwait(false);
-            
-            _ = toast?.ShowToast("Messages sent successfully").ConfigureAwait(false);
+            IReadOnlyDictionary<string, object>? properties = messageProperties.Count == 0
+                ? null
+                : messageProperties.ToDictionary(pair => pair.Key, pair => (object)pair.Value);
+
+            await messageProducer.SendMessagesAsync(
+                messageToSend, count, delayTimeSpan, properties, delayedSenderCts.Token);
+            await PersistHistoryAfterSendAsync();
+
+            numberMessagesToSend = 1;
+            delayToSend = 0;
+            sendStatus = count == 1 ? "Message sent." : $"Sent {count} messages.";
         }
         catch (Exception ex)
         {
-            DisplayErrorMessage(ex, "Error sending message");
+            Logger?.LogError(ex, "Error sending message");
+            sendError = count == 1
+                ? "Could not send the message. Check the connection and try again."
+                : "Could not finish sending the batch. Some messages may already have been sent.";
         }
-        
-        numberMessagesToSend = 1;
-        delayToSend = 0;
+        finally
+        {
+            isSending = false;
+        }
     }
 
     private async Task ToggleMessageHistory()
@@ -235,10 +227,7 @@
                 return;
             }
         }
-        
-        if (showMessageHistory && messagesHistoryList.Count == 0)
-            showMessageHistory = false;
-        
+                
         await InvokeAsync(StateHasChanged);
     }
 
@@ -272,11 +261,6 @@
 
         if (selectedMessageId == messageId)
             selectedMessageId = null;
-
-        if (!messagesHistoryList.Any())
-        {
-            showMessageHistory = false;
-        }
     }
 
     private async Task PersistHistoryAfterSendAsync()
@@ -443,79 +427,66 @@
     
     private async Task StartReceiveMessages()
     {
+        if (isProcessing || isStopping)
+            return;
+
+        InitializeMessageConsumer();
+        if (messageConsumer is null)
+            return;
+
+        receiverCts.Reset();
+        var cancellationToken = receiverCts.Token;
+        isProcessing = true;
+        isWaitingForMessage = true;
+        Logger?.LogInformation("Start Receive Messages");
+
         try
         {
-            InitializeMessageConsumer();
-            if (messageConsumer is null)
+            await foreach (var message in messageConsumer.StartReceiveMessageAsync(cancellationToken))
             {
-                Logger?.LogWarning("Message Consumer is null, cannot start receive messages");
-                return;
-            }
-            
-            isProcessing = !isProcessing;
-            
-            Logger?.LogInformation("Start Receive Messages");
-            
-            receiverCts.Reset();
+                if (cancellationToken.IsCancellationRequested)
+                    break;
 
-            try
-            {
-                await foreach (var message in  messageConsumer.StartReceiveMessageAsync(receiverCts.Token))
-                {
-                    if (!isProcessing)
-                        return;
-                    
-                    receivedMessages.Add(message);
-                    receivedMessage = receivedMessages[^1].Message;
-                    selectedProperties = receivedMessages[^1].Properties;
-                    
-                    await InvokeAsync(StateHasChanged);
-                    
-                    await ScrollToBottom();
-                }
+                receivedMessages.Add(message);
+                isWaitingForMessage = false;
+                await InvokeAsync(StateHasChanged);
             }
-            catch (Exception ex) when(ex is not OperationCanceledException)
-            {
-                DisplayErrorMessage(ex, "Error while receiving messages");
-            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Stopping the receiver or leaving the page cancels the subscription.
+        }
+        catch (Exception ex)
+        {
+            DisplayErrorMessage(ex, "Error while receiving messages");
         }
         finally
         {
             isProcessing = false;
         }
     }
-    
+
     private async Task StopReceiveMessages()
     {
-        receiverCts.Cancel();
-        isProcessing = !isProcessing;
-        
-        Logger?.LogInformation("Stop Receive Messages");
-        
-        if (messageConsumer is not null)
-            await messageConsumer.StopReceiveMessageAsync();
-    }
-    
-    
-    private void ClearMessages()
-    {
-        receivedMessages.Clear();
-        selectedIndex = null;
-        receivedMessage = null;
-        selectedProperties = null;
-    }
-    
-    private async Task ScrollToBottom()
-    {
-        await JsRuntime.InvokeVoidAsync("scrollToBottom", listElement);
-    }
+        if (!isProcessing || isStopping || messageConsumer is null)
+            return;
 
-    private void OnMessageSelected(int index)
-    {
-        selectedIndex = index;
-        var selectedMessage = receivedMessages[index];
-        receivedMessage = selectedMessage.Message;
-        selectedProperties = selectedMessage.Properties;
+        isStopping = true;
+        Logger?.LogInformation("Stop Receive Messages");
+
+        try
+        {
+            receiverCts.Cancel();
+            await messageConsumer.StopReceiveMessageAsync();
+        }
+        catch (Exception ex)
+        {
+            DisplayErrorMessage(ex, "Error stopping the receiver");
+        }
+        finally
+        {
+            isStopping = false;
+        }
     }
 
     private void DisplayErrorMessage(Exception ex, string infoMessage)
@@ -546,7 +517,6 @@
         receivedMessages.Clear();
         messagesHistoryList.Clear();
         selectedMessageId = null;
-        selectedProperties = null;
         
         GC.SuppressFinalize(this);
     }
